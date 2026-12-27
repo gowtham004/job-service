@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: appuser
+          POSTGRES_PASSWORD: apppassword
+          POSTGRES_DB: jobservice_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U appuser -d jobservice_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --dev
+
+      - name: Lint with Ruff
+        run: uv run python -m ruff check .
+
+      - name: Run Alembic migrations
+        env:
+          DATABASE_URL: postgresql+pg8000://appuser:apppassword@localhost:5433/jobservice_test
+        run: uv run python -m alembic upgrade head
+
+      - name: Run tests
+        env:
+          DATABASE_URL: postgresql+pg8000://appuser:apppassword@localhost:5433/jobservice_test
+          REDIS_URL: redis://localhost:6379/0
+          API_KEY: test-api-key
+          RATE_LIMIT_REQUESTS: "1000"
+        run: uv run python -m pytest -v
