@@ -157,7 +157,7 @@ def test_concurrent_row_claim_allows_only_one_winner():
             db.commit()
             with lock:
                 results.append(claimed_id)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             db.rollback()
             with lock:
                 errors.append(exc)
